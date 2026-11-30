@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from redis_fastapi import get_settings
 
 
 class Settings(BaseSettings):
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     POSTGRES_PORT: int = 5432
     POSTGRES_USER: str = "osman"
     POSTGRES_PASSWORD: str = "osman"
+    REDIS_URL: str = "redis://custom:6379/0"
 
     @property
     def postgres_dsn_base(self) -> str:
@@ -52,3 +54,5 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+redis_settings = get_settings()
+redis_settings.url = settings.REDIS_URL
