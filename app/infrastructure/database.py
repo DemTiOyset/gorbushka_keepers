@@ -132,7 +132,7 @@ class Provisioner:
             alembic_cfg.cmd_opts = type("CmdOpts", (), {"x": ["db_type=tenant"]})()  # type: ignore[attr-defined]
 
             command.upgrade(alembic_cfg, "head")
-            logger.info(f"Миграции Alembic успешно применены к базе: {tenant_db_url}")
+            logger.info("Миграции Alembic успешно применены к базе продавца")
         except Exception as e:
             logger.error(f"Ошибка при накатывании миграций Alembic: {e}")
             raise
@@ -144,27 +144,30 @@ class Provisioner:
 security = HTTPBearer()
 
 
-async def get_db(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> AsyncIterator[AsyncSession]:
-    """Извлекает JWT токен, находит database_url селлера и открывает сессию к его личной БД."""
-    token = credentials.credentials
-
+def token_username(token: str) -> str:
     try:
         payload = jwt.decode(
             token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
-        username = payload.get("sub")
-        if not username:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="В токене отсутствуют данные пользователя (sub)",
-            )
-    except Exception:
+    except jwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Невалидный или просроченный токен",
+        ) from exc
+    username = payload.get("sub")
+    if not isinstance(username, str) or not username:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="В токене отсутствуют данные пользователя (sub)",
         )
+    return username
+
+
+async def get_db(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> AsyncIterator[AsyncSession]:
+    """Извлекает JWT токен, находит database_url селлера и открывает сессию к его личной БД."""
+    username = token_username(credentials.credentials)
 
     if username in _user_db_urls:
         db_url = _user_db_urls[username]

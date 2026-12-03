@@ -3,6 +3,8 @@ import { api, ApiError, AuditAction, AuditDay } from "../api";
 import { session } from "../auth";
 import Orders from "./Orders";
 import Returns from "./Returns";
+import Finance from "./Finance";
+import Purchases from "./Purchases";
 
 interface Props {
     onLogout: () => void;
@@ -27,7 +29,15 @@ function formatMoney(value: number): string {
     return new Intl.NumberFormat("ru-RU").format(value);
 }
 
-type Tab = "cash" | "orders" | "returns";
+const destinations = [
+    { id: "cash", label: "Касса", icon: "💰" },
+    { id: "orders", label: "Заказы", icon: "📦" },
+    { id: "returns", label: "Возвраты", icon: "↩️" },
+    { id: "finance", label: "Финансы" },
+    { id: "purchases", label: "Закупки" },
+] as const;
+
+type Tab = (typeof destinations)[number]["id"];
 
 export default function Dashboard({ onLogout }: Props) {
     const [tab, setTab] = useState<Tab>("cash");
@@ -158,42 +168,33 @@ export default function Dashboard({ onLogout }: Props) {
                 <div className="topbar-brand">
                     <span className="brand-mark">₽</span>
                     <span className="brand-text">
-                        Дозор
-                        {tab === "orders"
-                            ? " · Заказы"
-                            : tab === "returns"
-                              ? " · Возвраты"
-                              : " · Касса"}
+                        Дозор ·{" "}
+                        {destinations.find(({ id }) => id === tab)?.label}
                     </span>
                 </div>
-                <nav className="topbar-tabs">
-                    <button
-                        className={
-                            "topbar-tab" +
-                            (tab === "cash" ? " topbar-tab--active" : "")
-                        }
-                        onClick={() => setTab("cash")}
-                    >
-                        💰 Касса
-                    </button>
-                    <button
-                        className={
-                            "topbar-tab" +
-                            (tab === "orders" ? " topbar-tab--active" : "")
-                        }
-                        onClick={() => setTab("orders")}
-                    >
-                        📦 Заказы
-                    </button>
-                    <button
-                        className={
-                            "topbar-tab" +
-                            (tab === "returns" ? " topbar-tab--active" : "")
-                        }
-                        onClick={() => setTab("returns")}
-                    >
-                        ↩️ Возвраты
-                    </button>
+                <nav className="topbar-tabs" aria-label="Разделы">
+                    {destinations.map((destination) => (
+                        <button
+                            key={destination.id}
+                            className={
+                                "topbar-tab" +
+                                (tab === destination.id
+                                    ? " topbar-tab--active"
+                                    : "")
+                            }
+                            aria-current={
+                                tab === destination.id ? "page" : undefined
+                            }
+                            onClick={() => setTab(destination.id)}
+                        >
+                            {"icon" in destination && (
+                                <span aria-hidden="true">
+                                    {destination.icon}{" "}
+                                </span>
+                            )}
+                            {destination.label}
+                        </button>
+                    ))}
                 </nav>
                 <div className="topbar-user">
                     <span className="user-greeting">{username}</span>
@@ -207,6 +208,10 @@ export default function Dashboard({ onLogout }: Props) {
                 <Orders />
             ) : tab === "returns" ? (
                 <Returns />
+            ) : tab === "finance" ? (
+                <Finance />
+            ) : tab === "purchases" ? (
+                <Purchases />
             ) : (
                 <main className="content">
                     <div className="content-head">

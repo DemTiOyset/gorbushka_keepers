@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     POSTGRES_PORT: int = 5432
     POSTGRES_USER: str = "osman"
     POSTGRES_PASSWORD: str = "osman"
-    REDIS_URL: str = "redis://custom:6379/0"
+    REDIS_URL: str = "redis://redis:6379/0"
 
     @property
     def postgres_dsn_base(self) -> str:

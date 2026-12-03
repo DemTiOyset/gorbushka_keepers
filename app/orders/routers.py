@@ -68,7 +68,7 @@ async def webhook_listener(
         return await handler.create_return_order(return_notification)
 
 
-@router.get("/orders", dependencies=[Depends(cache(ttl=300, eviction_group="orders"))])
+@router.get("/orders")
 async def get_orders_by_day(
     day: date,
     repo=Depends(get_order_repo_for_user),

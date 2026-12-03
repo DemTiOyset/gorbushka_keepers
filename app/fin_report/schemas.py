@@ -1,183 +1,149 @@
-import re
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, Field, StringConstraints
+
+Sku = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+]
+UnitCost = Annotated[
+    Decimal, Field(ge=0, max_digits=16, decimal_places=2, allow_inf_nan=False)
+]
+Supplier = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+]
 
 
-def to_snake_case(value: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
+class ReportPeriod(BaseModel):
+    campaign_id: int = Field(gt=0, le=2**63 - 1)
+    date_from: date
+    date_to: date
 
 
-class AccrualTransaction(BaseModel):
-    model_config = ConfigDict(
-        alias_generator=to_snake_case,
-        populate_by_name=True,
-        extra="ignore",
-    )
+class Store(BaseModel):
+    campaign_id: int
 
-    # Информация о бизнесе
-    business_id: int | None = None
-    model: str | None = None
-    partner_id: int | None = None
-    shop_name: str | None = None
-    inn: str | None = None
-    placement_contract: str | None = None
-    promotion_contract: str | None = None
 
-    # Информация о заказе
-    order_id: int | None = None
-    order_creation_date: str | None = None
-    order_delivery_date: str | None = None
-    claim_number: str | None = None
-    order_type: str | None = None
+class JobStatus(BaseModel):
+    id: UUID
+    status: Literal["pending", "done", "failed"]
+    completed: int
+    total: int
+    message: str | None = None
 
-    # Информация о товаре
-    shop_sku: str | None = None
+
+class PurchaseValues(BaseModel):
+    shop_sku: Sku
+    supplier: Supplier | None = None
+    cost_price: UnitCost | None = None
+
+
+class PurchaseItem(PurchaseValues):
     offer_name: str | None = None
-    count: int | None = None
-
-    # Финансовая информация
-    transaction_sum: Decimal | None = None
-    transaction_source: str | None = None
-
-    # Информация об акте
-    act_id: int | None = None
-    act_date: str | None = None
-
-    # Информация о транзакции
-    transaction_date: str | None = None
-    transaction_id: str | None = None
+    quantity: int | None = None
 
 
-class FinancialTransaction(BaseModel):
-    """Финансовая транзакция из отчёта united-netting Яндекс Маркета."""
+class PurchaseOrder(BaseModel):
+    order_id: int
+    campaign_id: int
+    items: list[PurchaseItem]
 
-    model_config = ConfigDict(
-        extra="ignore",
-        alias_generator=to_snake_case,
-        populate_by_name=True,
-    )
 
-    # Информация о бизнесе
+class OrderSummary(BaseModel):
+    order_id: int
+    created_at: datetime | date | None = None
 
-    business_id: int = Field(description="ID бизнес-аккаунта Яндекс Маркета.")
 
-    model: Optional[str] = Field(
-        default=None, description="Модель работы магазина: FBY, FBS, DBS и т. д."
-    )
+class CostPriceEntry(BaseModel):
+    shop_sku: Sku
+    effective_from: date
+    cost_price: UnitCost
 
-    partner_id: Optional[int] = Field(
-        default=None, description="ID магазина (партнёра) в Яндекс Маркете."
-    )
 
-    shop_name: Optional[str] = Field(default=None, description="Название магазина.")
+class Sale(BaseModel):
+    order_id: int
+    shop_sku: str
+    offer_name: str | None = None
+    order_date: date | None = None
+    delivery_date: date | None = None
+    delivery_quantities: dict[date, int | None] = Field(default_factory=dict)
+    returned_date: date | None = None
+    unredeemed_date: date | None = None
+    quantity_events: list[str] = Field(default_factory=list)
+    delivered_quantity: int | None = None
+    returned_quantity: int | None = None
+    unredeemed_quantity: int | None = None
+    total_accruals: Decimal | None = None
+    total_refunds: Decimal | None = None
+    other_adjustments: Decimal | None = None
+    loss_quantity: int | None = None
+    reconciliation_income: Decimal | None = None
 
-    inn: Optional[str] = Field(default=None, description="ИНН продавца.")
 
-    # Информация о транзакции
+class ServiceExpense(BaseModel):
+    order_id: int | None = None
+    shop_sku: str | None = None
+    amount: Decimal | None = None
+    service_date: date | None = None
+    allocatable: bool
+    in_scope: bool
+    name: str | None = None
 
-    transaction_id: str = Field(description="Уникальный ID финансовой транзакции.")
 
-    transaction_date: date = Field(description="Дата финансовой транзакции.")
+class ImportedReport(BaseModel):
+    partner_id: int | None = None
+    sales: list[Sale] = Field(default_factory=list)
+    expenses: list[ServiceExpense] = Field(default_factory=list)
+    order_income: dict[int, Decimal | None] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+    data_through: date | None = None
+    source_windows: dict[str, bool] = Field(default_factory=dict)
 
-    transaction_type: str = Field(
-        description="Тип транзакции: начисление, удержание, корректировка и т. д."
-    )
 
-    transaction_source: Optional[str] = Field(
-        default=None, description="Источник финансовой операции."
-    )
+class ReportRow(BaseModel):
+    shop_sku: str
+    offer_name: str | None = None
+    selling_price: Decimal | None = None
+    cost_price: Decimal | None = None
+    sold_quantity: int | None = None
+    returned_quantity: int | None = None
+    unredeemed_quantity: int | None = None
+    total_accruals: Decimal | None = None
+    total_refunds: Decimal | None = None
+    other_adjustments: Decimal | None = None
+    net_accruals: Decimal | None = None
+    direct_product_expenses: Decimal | None = None
+    allocated_order_expenses: Decimal | None = None
+    allocated_general_expenses: Decimal | None = None
+    total_expenses: Decimal | None = None
+    net_marketplace_income: Decimal | None = None
+    total_cost_price: Decimal | None = None
+    inventory_losses: Decimal | None = None
+    actual_profit: Decimal | None = None
+    actual_profit_per_unit: Decimal | None = None
+    actual_profit_margin: Decimal | None = None
+    expected_marketplace_income: Decimal | None = None
+    expected_total_expenses: Decimal | None = None
+    expected_total_expenses_min: Decimal | None = None
+    expected_total_expenses_max: Decimal | None = None
+    expected_profit: Decimal | None = None
+    expected_profit_min: Decimal | None = None
+    expected_profit_max: Decimal | None = None
+    expected_profit_margin: Decimal | None = None
+    profit_deviation: Decimal | None = None
+    expenses_deviation: Decimal | None = None
+    missing_cost_order_ids: list[int] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
-    transaction_sum: Decimal = Field(
-        description="Сумма финансовой транзакции. Использовать для учёта начислений и удержаний."
-    )
 
-    payment_status: Optional[str] = Field(
-        default=None, description="Статус финансовой операции."
-    )
-
-    # Информация о заказе
-
-    order_id: Optional[int] = Field(
-        default=None, description="ID заказа или отгрузки в Яндекс Маркете."
-    )
-
-    shop_order_id: Optional[str] = Field(
-        default=None, description="Внутренний номер заказа продавца."
-    )
-
-    order_creation_date: Optional[date] = Field(
-        default=None, description="Дата создания заказа."
-    )
-
-    order_delivery_date: Optional[date] = Field(
-        default=None, description="Дата доставки заказа покупателю."
-    )
-
-    order_type: Optional[str] = Field(default=None, description="Тип заказа.")
-
-    # Информация о товаре или услуге
-
-    shop_sku: Optional[str] = Field(
-        default=None, description="SKU товара в системе продавца."
-    )
-
-    offer_or_service_name: Optional[str] = Field(
-        default=None,
-        description="Название товара, за который начислены деньги, или услуги, за которую удержаны деньги.",
-    )
-
-    count: Optional[int] = Field(
-        default=None, description="Количество товаров или единиц услуги в транзакции."
-    )
-
-    # НДС
-
-    vat_rate: Optional[str] = Field(
-        default=None, description="Ставка НДС для финансовой операции."
-    )
-
-    vat_sum: Optional[Decimal] = Field(
-        default=None, description="Сумма НДС по финансовой операции."
-    )
-
-    # Документы
-
-    act_id: Optional[str] = Field(
-        default=None, description="Номер акта об оказанных услугах или УПД."
-    )
-
-    act_date: Optional[date] = Field(
-        default=None, description="Дата акта об оказанных услугах или УПД."
-    )
-
-    # Платёжное поручение
-
-    bank_order_id: Optional[int] = Field(
-        default=None, description="Номер банковского платёжного поручения."
-    )
-
-    bank_order_date: Optional[date] = Field(
-        default=None, description="Дата банковского платёжного поручения."
-    )
-
-    bank_sum: Optional[Decimal] = Field(
-        default=None,
-        description="Сумма платёжного поручения или сумма, удерживаемая за услуги.",
-    )
-
-    # Дополнительная информация
-
-    claim_number: Optional[str] = Field(
-        default=None, description="Номер и дата претензии, связанной с транзакцией."
-    )
-
-    bonus_account_year_month: Optional[str] = Field(
-        default=None,
-        description="Расчётный период премии за участие в совместных акциях.",
-    )
-
-    comments: Optional[str] = Field(
-        default=None,
-        description="Дополнительные комментарии Яндекс Маркета к транзакции.",
-    )
+class FinanceReportResponse(ReportPeriod):
+    business_id: int
+    partner_id: int | None = None
+    synced_at: datetime | None = None
+    data_through: date | None = None
+    unallocated_expenses: Decimal | None = None
+    rows: list[ReportRow] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    preliminary: bool = True

@@ -337,6 +337,10 @@ button {
 .user-greeting {
     color: var(--color-text-muted);
     font-size: 14px;
+    max-width: 10rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* ---------------- Табы в топбаре ---------------- */
@@ -893,6 +897,10 @@ button {
 
 /* ---------------- Адаптивность ---------------- */
 @media (max-width: 1024px) {
+    .topbar-tab {
+        padding-inline: 12px;
+    }
+
     .content {
         padding: 24px;
     }
@@ -906,11 +914,26 @@ button {
     }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
     .topbar {
+        flex-wrap: wrap;
+        gap: 10px 12px;
         padding: 14px 18px;
     }
 
+    .topbar-tabs {
+        order: 1;
+        flex: 0 0 100%;
+        flex-wrap: wrap;
+    }
+
+    .topbar-tab {
+        flex: 1 0 auto;
+        padding-inline: 8px;
+    }
+}
+
+@media (max-width: 720px) {
     .content {
         padding: 18px;
     }

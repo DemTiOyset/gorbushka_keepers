@@ -1,35 +1,42 @@
-# from datetime import datetime, timezone
-# from decimal import Decimal
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
-# from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Numeric, String
-# from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-# from ..database import Base
+from ..database import Base
+
+if TYPE_CHECKING:
+    from .order import Order
 
 
-# class StockItem(Base):
-#     __tablename__ = "stock_items"
+class StockItem(Base):
+    __tablename__ = "stock_items"
 
-#     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
-#     order_posting_number: Mapped[str] = mapped_column(
-#         String(50), ForeignKey("orders.posting_number"), index=True
-#     )
+    order_posting_number: Mapped[str | None] = mapped_column(String(50), index=True)
 
-#     supplier: Mapped[str] = mapped_column(String, nullable=False)
+    order_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("orders.order_id", name="fk_stock_items_order_id_orders"),
+        index=True,
+    )
 
-#     serial_number: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
+    supplier: Mapped[str] = mapped_column(String, nullable=False)
 
-#     purchase_price: Mapped[int] = mapped_column(Integer, nullable=False)
+    serial_number: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
 
-#     name: Mapped[str] = mapped_column(String)
+    purchase_price: Mapped[int] = mapped_column(Integer, nullable=False)
 
-#     order: Mapped["Order"] = relationship(  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
-#         back_populates="stock_items",
-#     )
+    name: Mapped[str] = mapped_column(String)
 
-#     created_at: Mapped[datetime] = mapped_column(
-#         DateTime(timezone=True),
-#         nullable=False,
-#         default=lambda: datetime.now(timezone.utc),
-#     )
+    order: Mapped["Order | None"] = relationship(
+        back_populates="stock_items",
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )

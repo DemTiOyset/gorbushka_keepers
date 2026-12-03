@@ -20,9 +20,10 @@ class MarketClient:
         self,
         response_data: ResponseToMarketSchema,
     ):
-        url: str = "https://"
-        "api.partner.market.yandex.ru/v1/businesses/"
-        f"{response_data.business_id}/orders"
+        url = (
+            "https://api.partner.market.yandex.ru/v1/businesses/"
+            f"{response_data.business_id}/orders"
+        )
         body = {
             "campaignIds": [response_data.campaign_id],
             "orderIds": [response_data.order_id],

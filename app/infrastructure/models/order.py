@@ -1,16 +1,18 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, Integer, Numeric, String
+from sqlalchemy import BigInteger, Boolean, DateTime, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+from .order_item import OrderItem
+from .stock_item import StockItem
 
 
 class Order(Base):
     __tablename__ = "orders"
 
-    order_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
 
     campaign_id: Mapped[int] = mapped_column(Integer)
 
@@ -42,7 +44,7 @@ class Order(Base):
 
     has_returned: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    items: Mapped[list["OrderItem"]] = relationship(  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
+    items: Mapped[list[OrderItem]] = relationship(
         back_populates="order",
         cascade="all, delete-orphan",
     )
@@ -59,7 +61,7 @@ class Order(Base):
         DateTime(timezone=True), nullable=True
     )
 
-    # stock_items: Mapped[list["StockItem"]] = relationship(  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
-    #     back_populates="order",
-    #     cascade="all, delete-orphan",
-    # )
+    stock_items: Mapped[list[StockItem]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+    )

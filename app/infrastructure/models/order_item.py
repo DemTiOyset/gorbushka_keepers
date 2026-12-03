@@ -1,9 +1,13 @@
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, String
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..database import Base
+
+if TYPE_CHECKING:
+    from .order import Order
 
 
 class OrderItem(Base):
@@ -12,7 +16,7 @@ class OrderItem(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
     order_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("orders.order_id"), index=True
+        BigInteger, ForeignKey("orders.order_id"), index=True
     )
 
     offer_id: Mapped[str] = mapped_column(String)
@@ -37,6 +41,6 @@ class OrderItem(Base):
     # "UNREDEEMED" (невыкуп) или "RETURN" (возврат).
     return_type: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    order: Mapped["Order"] = relationship(  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
+    order: Mapped["Order"] = relationship(
         back_populates="items",
     )

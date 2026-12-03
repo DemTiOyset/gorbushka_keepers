@@ -11,6 +11,7 @@ from app.infrastructure.config import settings
 from app.infrastructure.database import Base
 
 # Явный импорт моделей, чтобы Alembic их гарантированно "увидел"
+from app.infrastructure.models import finance
 from app.infrastructure.models.audit_action import AuditAction
 from app.infrastructure.models.cash import Cash
 from app.infrastructure.models.user import User
@@ -27,6 +28,14 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+_finance_tables = {
+    finance.FinanceReport.__tablename__,
+    finance.FinanceSyncJob.__tablename__,
+    finance.FinancePurchase.__tablename__,
+    finance.FinanceCostPrice.__tablename__,
+    finance.FinanceForecast.__tablename__,
+    finance.FinanceOrderForecast.__tablename__,
+}
 
 print("ALEMBIC TABLES:", list(target_metadata.tables.keys()))
 
@@ -57,6 +66,10 @@ def include_object(object, name, type_, reflected, compare_to):
     else:
         # Дефолтное поведение, если ничего не передано
         is_system = False
+
+    # Finance requires an explicit tenant marker even in autogenerate.
+    if type_ == "table" and name in _finance_tables:
+        return not is_system and "tenant" in (db_type_x, tag)
 
     # Фильтруем таблицы по их именам
     if is_system:

@@ -74,6 +74,92 @@ export interface CancellationsAndReturnsResponse {
     returns: OrderItemResponse[];
 }
 
+export interface FinanceStore {
+    campaign_id: number;
+}
+
+export interface FinanceScope {
+    campaign_id: number;
+    date_from: string;
+    date_to: string;
+}
+
+export interface FinanceReportRow {
+    shop_sku: string;
+    offer_name: string | null;
+    selling_price: string | null;
+    cost_price: string | null;
+    sold_quantity: number | null;
+    returned_quantity: number | null;
+    unredeemed_quantity: number | null;
+    total_accruals: string | null;
+    total_refunds: string | null;
+    other_adjustments: string | null;
+    net_accruals: string | null;
+    direct_product_expenses: string | null;
+    allocated_order_expenses: string | null;
+    allocated_general_expenses: string | null;
+    total_expenses: string | null;
+    net_marketplace_income: string | null;
+    total_cost_price: string | null;
+    inventory_losses: string | null;
+    actual_profit: string | null;
+    actual_profit_per_unit: string | null;
+    actual_profit_margin: string | null;
+    expected_total_expenses: string | null;
+    expected_total_expenses_min: string | null;
+    expected_total_expenses_max: string | null;
+    expected_profit: string | null;
+    expected_profit_min: string | null;
+    expected_profit_max: string | null;
+    expected_profit_margin: string | null;
+    profit_deviation: string | null;
+    expenses_deviation: string | null;
+    missing_cost_order_ids: number[];
+    warnings: string[];
+}
+
+export interface FinanceReportData extends FinanceScope {
+    business_id: number;
+    partner_id: number | null;
+    synced_at: string | null;
+    data_through: string | null;
+    preliminary: boolean;
+    warnings: string[];
+    unallocated_expenses: string | null;
+    rows: FinanceReportRow[];
+}
+
+export interface FinanceSyncJob {
+    id: string;
+    status: "pending" | "done" | "failed";
+    completed: number;
+    total: number;
+    message: string | null;
+}
+
+export interface PurchaseOrderSummary {
+    order_id: number;
+    created_at: string | null;
+}
+
+export interface PurchaseItemUpdate {
+    shop_sku: string;
+    supplier: string | null;
+    cost_price: string | null;
+}
+
+export interface PurchaseItem extends PurchaseItemUpdate {
+    offer_name: string | null;
+    quantity: number | null;
+}
+
+export interface PurchaseOrder {
+    order_id: number;
+    campaign_id: number;
+    items: PurchaseItem[];
+}
+
 export class ApiError extends Error {
     status: number;
     detail: string;
@@ -129,7 +215,88 @@ async function parseError(res: Response): Promise<never> {
     throw new ApiError(res.status, detail);
 }
 
+async function financeRequest<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(`${API_PREFIX}/finance${path}`, {
+        ...init,
+        headers: authHeaders(),
+    });
+    if (!res.ok) await parseError(res);
+    return res.json();
+}
+
 export const api = {
+    getFinanceStores(signal?: AbortSignal): Promise<FinanceStore[]> {
+        return financeRequest("/stores", { signal });
+    },
+
+    getFinanceReport(
+        scope: FinanceScope,
+        signal?: AbortSignal,
+    ): Promise<FinanceReportData> {
+        const query = new URLSearchParams({
+            campaign_id: String(scope.campaign_id),
+            date_from: scope.date_from,
+            date_to: scope.date_to,
+        });
+        return financeRequest(`/report?${query}`, { signal });
+    },
+
+    startFinanceSync(
+        scope: FinanceScope,
+        signal?: AbortSignal,
+    ): Promise<FinanceSyncJob> {
+        return financeRequest("/sync", {
+            method: "POST",
+            body: JSON.stringify(scope),
+            signal,
+        });
+    },
+
+    advanceFinanceSync(
+        id: string,
+        signal?: AbortSignal,
+    ): Promise<FinanceSyncJob> {
+        return financeRequest(`/sync/${encodeURIComponent(id)}/advance`, {
+            method: "POST",
+            signal,
+        });
+    },
+
+    getPurchaseOrders(
+        campaignId: number,
+        signal?: AbortSignal,
+    ): Promise<PurchaseOrderSummary[]> {
+        return financeRequest(`/purchases/orders?campaign_id=${campaignId}`, {
+            signal,
+        });
+    },
+
+    getPurchaseOrder(
+        campaignId: number,
+        orderId: number,
+        signal?: AbortSignal,
+    ): Promise<PurchaseOrder> {
+        return financeRequest(
+            `/purchases/orders/${orderId}?campaign_id=${campaignId}`,
+            { signal },
+        );
+    },
+
+    updatePurchaseItem(
+        campaignId: number,
+        orderId: number,
+        item: PurchaseItemUpdate,
+        signal?: AbortSignal,
+    ): Promise<PurchaseItem> {
+        return financeRequest(
+            `/purchases/orders/${orderId}/items?campaign_id=${campaignId}`,
+            {
+                method: "PUT",
+                body: JSON.stringify(item),
+                signal,
+            },
+        );
+    },
     async login(username: string, password: string): Promise<TokenResponse> {
         const res = await fetch(`${API_PREFIX}/auth/login`, {
             method: "POST",

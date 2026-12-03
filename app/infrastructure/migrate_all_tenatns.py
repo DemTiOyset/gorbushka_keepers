@@ -15,9 +15,9 @@ async def migrate_all():
         urls = result.scalars().all()
 
     # 2. Проходим циклом по каждой базе данных и обновляем её до 'head'
-    for url in urls:
+    for number, url in enumerate(dict.fromkeys(urls), start=1):
         if url and str(url).startswith("postgresql"):
-            print(f"Обновление базы данных: {url}")
+            print(f"Обновление базы продавца №{number}")
             # Вызываем метод экземпляра Provisioner в отдельном синхронном потоке
             await asyncio.to_thread(provisioner.init_tenant_migrations, url)
 

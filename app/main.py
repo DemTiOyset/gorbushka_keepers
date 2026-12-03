@@ -3,11 +3,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from redis_fastapi import FastAPIRedis
 
 from app.audit.routers import router as audit_router
 from app.auth.routers import router as auth_router
-from app.infrastructure.config import settings
+from app.fin_report.routers import router as finance_router
 from app.orders.routers import router as order_router
 from app.tg_bot.main import create_bot_application
 from app.users.routers import router as user_router
@@ -53,12 +52,11 @@ async def lifespan(app: FastAPI):
 app: FastAPI = FastAPI(
     title="Gorbushka Keepers Ozon", version="1.0.0", lifespan=lifespan
 )
-FastAPIRedis(app).lifespan().caching()
-
 app.include_router(audit_router)
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(order_router)
+app.include_router(finance_router)
 
 
 # Список разрешенных источников (origins)

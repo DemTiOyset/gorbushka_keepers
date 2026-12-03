@@ -35,16 +35,33 @@ services:
         depends_on:
             postgres:
                 condition: service_healthy
+            redis:
+                condition: service_healthy
         environment:
             DATABASE_URL: postgresql+asyncpg://osman:osman@postgres:5432/system_meta
             POSTGRES_HOST: postgres
             POSTGRES_PORT: 5432
             POSTGRES_USER: osman
             POSTGRES_PASSWORD: osman
+            REDIS_URL: redis://redis:6379/0
             SECRET_KEY: 9ZC+2mYiBzR+MX6Vjq7f8SM4idTGft2DRz+CJ/zNKnE=
             ALGORITHM: HS256
         ports:
             - "8000:8000"
+
+    redis:
+        image: redis:7-alpine
+        container_name: dozor_redis
+        restart: unless-stopped
+        ports:
+            - "6379:6379"
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 5
+
+
 
     # ---------------------------------------------------------------
     # Frontend: собранный SPA + Caddy.
@@ -73,6 +90,8 @@ services:
         volumes:
             - caddy_data:/data
             - caddy_config:/config
+
+
 
     # ---------------------------------------------------------------
     # Тестовый PostgreSQL для интеграционных тестов.

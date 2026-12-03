@@ -104,7 +104,20 @@ class OrderNotificationHandler:
                     campaign_id=order_data.campaign_id,
                 )
 
-                await order_repo.create_order_with_items(order, order_items)
+                saved = await order_repo.create_order_with_items(order, order_items)
+                business_id = user_from_db.business_id
+                if (
+                    isinstance(notification, OrderCreatedNotificationSchema)
+                    and notification.created_at.utcoffset() is not None
+                    and isinstance(business_id, str)
+                    and len(business_id) <= 19
+                    and business_id.isascii()
+                    and business_id.isdecimal()
+                    and 0 < int(business_id) < 2**63
+                ):
+                    await order_repo.capture_finance_forecast(
+                        saved, int(business_id), notification.created_at
+                    )
 
                 await order_repo.commit()
 

@@ -1,13 +1,17 @@
-from datetime import date
+import logging
+from datetime import date, datetime
 from typing import Protocol, Sequence
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.infrastructure.models.order import Order
 from app.infrastructure.models.order_item import OrderItem
 from app.orders.schemas import CreateOrderItemSchema, CreateOrderSchema
+
+logger = logging.getLogger(__name__)
 
 
 class OrdersRepositoryInterface(Protocol):
@@ -18,6 +22,9 @@ class OrdersRepositoryInterface(Protocol):
     async def create_order_with_items(
         self, order: CreateOrderSchema, order_items: list[CreateOrderItemSchema]
     ) -> Order: ...
+    async def capture_finance_forecast(
+        self, order: Order, business_id: int, placed_at: datetime
+    ) -> None: ...
     async def update_order_status(self, order: Order, new_status: str): ...
     async def cancel_order(self, order: Order): ...
     async def reduce_order_item_count(self, order_item: OrderItem, count: int): ...
@@ -88,6 +95,25 @@ class OrdersRepository:
 
         return order_model
 
+    async def capture_finance_forecast(
+        self, order: Order, business_id: int, placed_at: datetime
+    ) -> None:
+        from app.fin_report.repo import FinanceRepository
+        from app.fin_report.services import capture_order_forecast
+
+        try:
+            async with self.session.begin_nested():
+                await capture_order_forecast(
+                    FinanceRepository(self.session),
+                    business_id,
+                    order.campaign_id,
+                    order.order_id,
+                    {item.offer_id for item in order.items},
+                    placed_at,
+                )
+        except SQLAlchemyError:
+            logger.warning("Не удалось записать прогноз для заказа %s", order.order_id)
+
     async def update_order_status(self, order: Order, new_status: str):
         order.status = new_status
 
@@ -141,9 +167,7 @@ class OrdersRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def mark_return_finished(
-        self, order_item: OrderItem, finished: bool = True
-    ):
+    async def mark_return_finished(self, order_item: OrderItem, finished: bool = True):
         order_item.is_returned_finished = finished
 
     async def get_cancellations(self):
