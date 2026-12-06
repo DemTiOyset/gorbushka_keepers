@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from uuid import UUID
 
 import httpx
 import pytest
@@ -43,10 +44,21 @@ async def test_report_sync_and_purchase_edit_on_postgres(
     identity = {"ORDER_ID": "707", "SHOP_SKU": "A-7", "OFFER_NAME": "Чай"}
     revised = False
     missing_realization = False
+    dispatched: list[tuple[UUID, str]] = []
+
+    class Dispatcher:
+        async def enqueue(self, job_id: UUID, worker_token: str) -> None:
+            dispatched.append((job_id, worker_token))
 
     async def dependency():
         async with tenant_session_factory() as session:
-            yield FinanceService(FinanceRepository(session), 21, [501, 502], "mock-key")
+            yield FinanceService(
+                FinanceRepository(session),
+                21,
+                [501, 502],
+                "mock-key",
+                dispatcher=Dispatcher(),
+            )
 
     app.dependency_overrides[get_finance_service] = dependency
 
@@ -129,12 +141,23 @@ async def test_report_sync_and_purchase_edit_on_postgres(
             response = await client.post("/finance/sync", json=params)
             assert response.status_code == 202, response.text
             job = response.json()
+            assert dispatched[-1][0] == UUID(job["id"])
+            status = await client.get(f"/finance/sync/{job['id']}")
+            assert status.json()["completed"] == 0
             duplicate = await client.post("/finance/sync", json=params)
             assert duplicate.json()["id"] == job["id"]
+            assert dispatched[-1][0] == UUID(job["id"])
+            assert dispatched[-1][1] != dispatched[-2][1]
             for _ in range(2 * job["total"] + 2):
-                response = await client.post(f"/finance/sync/{job['id']}/advance")
+                async with tenant_session_factory() as session:
+                    status = await FinanceService(
+                        FinanceRepository(session), 21, [501, 502], "mock-key"
+                    ).advance(UUID(job["id"]))
+                    assert status is not None
+                    job = status.model_dump(mode="json")
+                response = await client.get(f"/finance/sync/{job['id']}")
                 assert response.status_code == 200, response.text
-                job = response.json()
+                assert response.json()["status"] == job["status"]
                 if job["status"] != "pending":
                     break
             assert job["status"] == expected_status, job

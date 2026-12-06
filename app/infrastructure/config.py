@@ -45,8 +45,10 @@ class Settings(BaseSettings):
     TG_BOT_TOKEN: str = "9206964251:AAFjjsriesZEldYTwu0oT6hw8kPde3D_n1E"
     TG_CHAT_ID: str = ""
 
+    MARKET_NOTIFICATION_KEY: str = ""
+
     ALGORITHM: str = "HS256"
-    SECRET_KEY: str = "9ZC+2mYiBzR+MX6Vjq7f8SM4idTGft2DRz+CJ/zNKnE="
+    SECRET_KEY: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env", extra="ignore", env_file_encoding="utf-8"

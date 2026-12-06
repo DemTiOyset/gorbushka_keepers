@@ -30,11 +30,15 @@ from app.infrastructure.database import (
     Provisioner,
     async_session_maker,
     get_db,
+    get_current_username,
     get_sessionmaker,
 )
 from app.infrastructure.models.user import User
 from app.main import app
-from app.orders.dependencies import get_market_client_obj
+from app.orders.dependencies import (
+    get_market_client_obj,
+    require_market_notification_key,
+)
 from app.orders.schemas import (
     BusinessOrderItemSchema,
     BusinessOrderSchema,
@@ -150,6 +154,8 @@ async def client():
             yield session
 
     app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[get_current_username] = lambda: TEST_USERNAME
+    app.dependency_overrides[require_market_notification_key] = lambda: None
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:

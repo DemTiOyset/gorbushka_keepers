@@ -299,7 +299,7 @@ function useFinanceSync(scope: FinanceScope, reload: () => void) {
                 const next =
                     id === undefined
                         ? await api.startFinanceSync(scope, signal)
-                        : await api.advanceFinanceSync(id, signal);
+                        : await api.getFinanceSyncStatus(id, signal);
                 if (signal.aborted) return;
                 setJob(next);
                 if (next.status === "pending") {
@@ -331,7 +331,9 @@ function useFinanceSync(scope: FinanceScope, reload: () => void) {
             }
         }
 
-        void step(pending?.id);
+        // POST повторно ставит незавершённое задание в очередь, а следующие
+        // запросы только читают статус, пока Celery worker выполняет работу.
+        void step();
     }
 
     return {

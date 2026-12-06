@@ -1,22 +1,21 @@
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.fin_report.queue import CeleryFinanceSyncDispatcher
 from app.fin_report.repo import FinanceRepository
 from app.fin_report.services import FinanceService
-from app.infrastructure.database import get_db, get_system_db, security, token_username
+from app.infrastructure.database import get_current_username, get_db, get_system_db
 from app.infrastructure.models.user import User
 
 
 async def get_finance_service(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    username: Annotated[str, Depends(get_current_username)],
     tenant: Annotated[AsyncSession, Depends(get_db)],
     system: Annotated[AsyncSession, Depends(get_system_db)],
 ) -> FinanceService:
-    username = token_username(credentials.credentials)
     columns = User.__table__.c
     other = User.__table__.alias("other_user").c
     shared_tenant = (
@@ -45,5 +44,6 @@ async def get_finance_service(
         int(business_id),
         campaigns or [],
         api_key or None,
+        dispatcher=CeleryFinanceSyncDispatcher(username),
         can_edit_cost_history=not tenant_is_shared,
     )

@@ -35,10 +35,10 @@
 #      make logs-frontend       — фронтенд (Docker)
 # ============================================================================
 
-.PHONY: dev dev-db dev-backend dev-frontend dev-create-user dev-bind-store dev-seed \
+.PHONY: dev dev-db dev-backend dev-worker dev-frontend dev-create-user dev-bind-store dev-seed \
         up prod down prod-down build build-prod \
         test seed create-user bind-store cli \
-        logs logs-backend logs-frontend \
+        logs logs-backend logs-worker logs-frontend \
         rebuild rebuild-frontend
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
@@ -56,9 +56,9 @@
 #   - Python 3.13+ с uv (pip install uv)
 #   - Node.js 20+ (для фронтенда)
 
-# Запустить ТОЛЬКО PostgreSQL — база нужна и бекенду, и CLI
+# Запустить PostgreSQL и Redis — они нужны бекенду и Celery worker.
 dev-db:
-	docker compose up -d postgres
+	docker compose up -d postgres redis
 	@echo ""
 	@echo "✅ PostgreSQL на localhost:5432 (юзер: osman, пароль: osman)"
 
@@ -72,9 +72,15 @@ dev-backend:
 	POSTGRES_PORT=5432 \
 	POSTGRES_USER=osman \
 	POSTGRES_PASSWORD=osman \
-	SECRET_KEY=9ZC+2mYiBzR+MX6Vjq7f8SM4idTGft2DRz+CJ/zNKnE= \
+	REDIS_URL=redis://localhost:6379/0 \
 	ALGORITHM=HS256 \
-	uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+	uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-access-log
+
+dev-worker:
+	@echo "🚀 Celery worker (Ctrl+C чтобы остановить)"
+	DATABASE_URL=postgresql+asyncpg://osman:osman@localhost:5432/system_meta \
+	REDIS_URL=redis://localhost:6379/0 \
+	uv run celery -A app.celery_app:celery_app worker --loglevel=INFO --concurrency=2
 
 # Фронтенд: Vite dev server с hot module replacement
 # Запускать в ОТДЕЛЬНОМ терминале после dev-backend
@@ -98,9 +104,10 @@ dev-seed:
 
 # Запустить БД и показать инструкцию для запуска бекенда и фронтенда
 dev: dev-db
-	@echo "📋 Дальше — в двух отдельных терминалах:"
+	@echo "📋 Дальше — в трёх отдельных терминалах:"
 	@echo "   Терминал 1: make dev-backend"
-	@echo "   Терминал 2: make dev-frontend"
+	@echo "   Терминал 2: make dev-worker"
+	@echo "   Терминал 3: make dev-frontend"
 
 
 # ╔══════════════════════════════════════════════════════════════════════════════╗
@@ -192,6 +199,9 @@ logs:
 
 logs-backend:
 	docker compose logs backend -f
+
+logs-worker:
+	docker compose logs celery_worker -f
 
 logs-frontend:
 	docker compose logs frontend -f

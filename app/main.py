@@ -1,12 +1,14 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.audit.routers import router as audit_router
 from app.auth.routers import router as auth_router
 from app.fin_report.routers import router as finance_router
+from app.infrastructure.config import settings
+from app.infrastructure.database import get_current_username
 from app.orders.routers import router as order_router
 from app.tg_bot.main import create_bot_application
 from app.users.routers import router as user_router
@@ -16,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if len(settings.SECRET_KEY.encode()) < 32:
+        raise RuntimeError("Настройте SECRET_KEY длиной не менее 32 байт")
     telegram_app = create_bot_application()
 
     try:
@@ -77,6 +81,6 @@ app.add_middleware(
 )
 
 
-@app.get("/health")
+@app.get("/health", dependencies=[Depends(get_current_username)])
 async def health():
     return {"status": "ok"}

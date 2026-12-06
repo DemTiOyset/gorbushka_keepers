@@ -8,9 +8,8 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.audit.dependencies import get_repo_obj
+from app.audit.dependencies import get_audit_handler
 from app.audit.exceptions import ActionNotFoundError
-from app.audit.repo import AuditRepository
 from app.audit.schemas import (
     AuditActionCreate,
     AuditActionResponse,
@@ -24,7 +23,7 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 
 @router.get("/{date}", response_model=AuditDayFullResponse)
 async def get(
-    date: date, repo: AuditRepository = Depends(get_repo_obj)
+    date: date, handler: AuditHandler = Depends(get_audit_handler)
 ) -> AuditDayFullResponse:
     """
     Данный роут берет из базы данных изначальную сумму в кассе,
@@ -33,45 +32,41 @@ async def get(
     и возвращает их.
     Пусть будет возможность выбора даты.
     """
-    handler = AuditHandler(repo=repo)  # pyright: ignore[reportArgumentType]
     return await handler.get_day(date)
 
 
 @router.post("/initial_cash")
 async def set_initial_cash(
     initial_cash: int = Query(..., description="Новая изначальная сумма в кассе"),
-    repo: AuditRepository = Depends(get_repo_obj),
+    handler: AuditHandler = Depends(get_audit_handler),
 ):
     """
     Данный роут нужен для изменения изначальной суммы в кассе.
     Пусть при нажатии на изначальную сумму она становится интерактивной и появляются кнопочки Отменить и Сохранить.
     """
-    handler = AuditHandler(repo=repo)
     return await handler.update_initial_cash(initial_cash)
 
 
 @router.post("/action", response_model=AuditActionResponse)
 async def create_action(
     payload: AuditActionCreate,
-    repo: AuditRepository = Depends(get_repo_obj),
+    handler: AuditHandler = Depends(get_audit_handler),
 ) -> AuditActionResponse:
     """
     Данный роут создает новое действие в кассе на сегодняшний день.
     Пусть справа будет кнопочка "добавить действие", при нажатии на которую появляется окошко для создания действия с кнопочками Сохранить или Отменить
     """
-    handler = AuditHandler(repo=repo)
     return await handler.create_action(payload)
 
 
 @router.delete("/action/{audit_id}", response_model=DeleteResponseDTO)
 async def delete_action(
     action_id: int = Query(..., description="ID удаляемого действия"),
-    repo: AuditRepository = Depends(get_repo_obj),
+    handler: AuditHandler = Depends(get_audit_handler),
 ):
     """Данный роут удаляет
     Пусть при нажатии на действие справа сверху была кнопочка корзины, при нажатии на которое всплывало бы уведомление: вы точно хотите удалить и если нажать да, то действие удалялось бы, если нет, то сброс."""
     try:
-        handler = AuditHandler(repo=repo)
         return await handler.delete_action(action_id)
     except ActionNotFoundError:
         raise HTTPException(

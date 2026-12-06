@@ -4,3 +4,7 @@ class PurchaseNotFoundError(Exception):
 
 class CostHistoryAccessDeniedError(Exception):
     pass
+
+
+class FinanceQueueUnavailableError(Exception):
+    pass

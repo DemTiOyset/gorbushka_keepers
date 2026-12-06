@@ -2,17 +2,14 @@
 Данный модуль - обработка существующих заказов.
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Body, Depends
-from redis_fastapi import cache
-
 from app.orders.dependencies import (
-    get_market_client_obj,
-    get_order_repo_for_user,
-    get_tenant_manager,
+    get_current_orders_handler,
+    get_order_notification_handler,
+    get_returns_handler,
 )
-from app.orders.repo import OrdersRepository
 from app.orders.schemas import (
     OrderCancelledNotificationSchema,
     OrderCreatedNotificationSchema,
@@ -24,7 +21,6 @@ from app.orders.services import (
     OrderNotificationHandler,
     ReturnsHandler,
 )
-from app.users.dependencies import get_user_repo_obj
 
 router = APIRouter(tags=["orders"])
 
@@ -32,17 +28,12 @@ router = APIRouter(tags=["orders"])
 @router.post("/notification")
 async def webhook_listener(
     payload: dict = Body(),
-    tenant_manager=Depends(get_tenant_manager),
-    user_repo=Depends(get_user_repo_obj),
-    market_client=Depends(get_market_client_obj),
+    handler: OrderNotificationHandler = Depends(get_order_notification_handler),
 ):
     notification_type: str | None = payload.get("notificationType")
-    handler = OrderNotificationHandler(
-        market_client=market_client,
-        user_repo=user_repo,
-        tenant_manager=tenant_manager,
-        order_repo_type=OrdersRepository,  # pyright: ignore[reportArgumentType]
-    )
+    if notification_type == "PING":
+        return {"version": "1.0.0", "name": "Dozor", "time": datetime.now(timezone.utc)}
+
     if notification_type == "ORDER_CREATED":
         order_created_notification = OrderCreatedNotificationSchema.model_validate(
             payload
@@ -71,17 +62,17 @@ async def webhook_listener(
 @router.get("/orders")
 async def get_orders_by_day(
     day: date,
-    repo=Depends(get_order_repo_for_user),
+    handler: CurrentOrdersHandler = Depends(get_current_orders_handler),
 ):
     """
     Отображает заказы созданные за указанный день.
     На фронте должна быть возможность выбора даты.
     """
-    handler = CurrentOrdersHandler(repo)
     return await handler.handle_get_orders_by_day(day)
 
 
 @router.get("/returns")
-async def get_returns_and_cancellations(repo=Depends(get_order_repo_for_user)):
-    handler = ReturnsHandler(repo)
+async def get_returns_and_cancellations(
+    handler: ReturnsHandler = Depends(get_returns_handler),
+):
     return await handler.handle_get_returns_and_cancellations()

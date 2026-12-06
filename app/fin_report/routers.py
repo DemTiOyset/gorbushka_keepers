@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from app.fin_report.dependencies import get_finance_service
 from app.fin_report.exceptions import (
     CostHistoryAccessDeniedError,
+    FinanceQueueUnavailableError,
     PurchaseNotFoundError,
 )
 from app.fin_report.schemas import (
@@ -63,16 +64,25 @@ async def start_sync(
     require_period(service, period, sync=True)
     if service.api_key is None:
         raise HTTPException(409, "API-ключ Маркета не настроен.")
-    return await service.start(period)
+    try:
+        return await service.start(period)
+    except FinanceQueueUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Очередь синхронизации временно недоступна. Повторите попытку.",
+        ) from exc
 
 
-@router.post("/sync/{job_id}/advance")
-async def advance_sync(
+@router.get("/sync/{job_id}")
+async def sync_status(
     job_id: UUID, service: FinanceService = Depends(get_finance_service)
 ) -> JobStatus:
-    job = await service.advance(job_id)
+    job = await service.status(job_id)
     if job is None:
-        raise HTTPException(404, "Загрузка отчёта не найдена.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Загрузка отчёта не найдена.",
+        )
     return job
 
 

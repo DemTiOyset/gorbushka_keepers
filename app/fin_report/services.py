@@ -1,7 +1,8 @@
 import asyncio
 from collections.abc import Collection
 from datetime import date, datetime, timedelta, timezone
-from uuid import UUID
+from typing import Literal, cast
+from uuid import UUID, uuid4
 
 import httpx
 from sqlalchemy import func, select
@@ -19,6 +20,7 @@ from app.fin_report.forecast import (
     fetch_forecasts,
 )
 from app.fin_report.imports import finance_columns, normalize_campaign
+from app.fin_report.queue import FinanceSyncDispatcherInterface
 from app.fin_report.repo import FinanceRepository
 from app.fin_report.schemas import (
     CostPriceEntry,
@@ -80,7 +82,7 @@ def report_plan(date_from: date, through: date) -> list[dict]:
 def _status(job: FinanceSyncJob, message: str | None = None) -> JobStatus:
     return JobStatus(
         id=job.id,
-        status=job.status,
+        status=cast(Literal["pending", "done", "failed"], job.status),
         completed=job.state["completed"],
         total=len(job.state["plan"]),
         message=job.message if message is None else message,
@@ -95,12 +97,14 @@ class FinanceService:
         campaign_ids: Collection[int],
         api_key: str | None,
         *,
+        dispatcher: FinanceSyncDispatcherInterface | None = None,
         can_edit_cost_history: bool = False,
     ) -> None:
         self.repo = repo
         self.business_id = business_id
         self.campaign_ids = frozenset(campaign_ids)
         self.api_key = api_key
+        self.dispatcher = dispatcher
         self.can_edit_cost_history = can_edit_cost_history
 
     async def list_purchase_orders(self, campaign_id: int) -> list[OrderSummary]:
@@ -212,12 +216,14 @@ class FinanceService:
     async def start(self, period: ReportPeriod) -> JobStatus:
         now = datetime.now(timezone.utc)
         through = now.astimezone(MARKET_TZ).date()
+        worker_token = str(uuid4())
         plan = report_plan(period.date_from, through)
         state = {
             "plan": plan,
             "completed": 0,
             "reports": {},
             "through": through.isoformat(),
+            "worker_token": worker_token,
         }
         job = await self.repo.begin_job(
             self.business_id,
@@ -241,16 +247,30 @@ class FinanceService:
                 state,
                 now,
             )
+        elif job.state.get("worker_token") != worker_token:
+            job.state = job.state | {"worker_token": worker_token}
         await self.repo.session.commit()
+        if self.dispatcher is not None:
+            await self.dispatcher.enqueue(job.id, worker_token)
         return _status(job)
 
-    async def advance(self, job_id: UUID) -> JobStatus | None:
+    async def status(self, job_id: UUID) -> JobStatus | None:
+        job = await self.repo.get_job(self.business_id, job_id)
+        if job is None or job.campaign_id not in self.campaign_ids:
+            return None
+        return _status(job)
+
+    async def advance(
+        self, job_id: UUID, *, worker_token: str | None = None
+    ) -> JobStatus | None:
         # One advance per business across worker processes. This also serializes report generation on the free tier.
         locked = await self.repo.session.scalar(
             select(func.pg_try_advisory_xact_lock(self.business_id))
         )
         job = await self.repo.get_job(self.business_id, job_id, for_update=bool(locked))
         if job is None or job.campaign_id not in self.campaign_ids:
+            return None
+        if worker_token is not None and job.state.get("worker_token") != worker_token:
             return None
         if job.status != "pending" or not locked:
             return _status(job)

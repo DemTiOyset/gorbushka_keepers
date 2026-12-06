@@ -252,14 +252,11 @@ export const api = {
         });
     },
 
-    advanceFinanceSync(
+    getFinanceSyncStatus(
         id: string,
         signal?: AbortSignal,
     ): Promise<FinanceSyncJob> {
-        return financeRequest(`/sync/${encodeURIComponent(id)}/advance`, {
-            method: "POST",
-            signal,
-        });
+        return financeRequest(`/sync/${encodeURIComponent(id)}`, { signal });
     },
 
     getPurchaseOrders(

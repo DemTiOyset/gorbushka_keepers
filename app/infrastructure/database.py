@@ -145,29 +145,55 @@ security = HTTPBearer()
 
 
 def token_username(token: str) -> str:
+    if len(settings.SECRET_KEY.encode()) < 32:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Авторизация не настроена"
+        )
     try:
         payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub"]},
         )
     except jwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Невалидный или просроченный токен",
+            headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     username = payload.get("sub")
     if not isinstance(username, str) or not username:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="В токене отсутствуют данные пользователя (sub)",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     return username
 
 
-async def get_db(
+async def get_current_username(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> AsyncIterator[AsyncSession]:
-    """Извлекает JWT токен, находит database_url селлера и открывает сессию к его личной БД."""
+) -> str:
     username = token_username(credentials.credentials)
+    async with async_session_maker() as session:
+        result = await session.execute(
+            text("SELECT username FROM users WHERE username = :username"),
+            {"username": username},
+        )
+        if result.scalar_one_or_none() is None:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                "Пользователь не найден",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    return username
+
+
+async def get_db(
+    username: str = Depends(get_current_username),
+) -> AsyncIterator[AsyncSession]:
+    """Открывает сессию к базе авторизованного продавца."""
 
     if username in _user_db_urls:
         db_url = _user_db_urls[username]

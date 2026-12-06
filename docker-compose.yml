@@ -44,10 +44,32 @@ services:
             POSTGRES_USER: osman
             POSTGRES_PASSWORD: osman
             REDIS_URL: redis://redis:6379/0
-            SECRET_KEY: 9ZC+2mYiBzR+MX6Vjq7f8SM4idTGft2DRz+CJ/zNKnE=
+            SECRET_KEY: ${SECRET_KEY:-}
             ALGORITHM: HS256
+            MARKET_NOTIFICATION_KEY: ${MARKET_NOTIFICATION_KEY:-}
         ports:
             - "8000:8000"
+
+    celery_worker:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: dozor_celery_worker
+        restart: unless-stopped
+        command: /app/.venv/bin/celery -A app.celery_app:celery_app worker --loglevel=INFO --concurrency=2 --uid=nobody --gid=nogroup
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        environment:
+            DATABASE_URL: postgresql+asyncpg://osman:osman@postgres:5432/system_meta
+            POSTGRES_HOST: postgres
+            POSTGRES_PORT: 5432
+            POSTGRES_USER: osman
+            POSTGRES_PASSWORD: osman
+            REDIS_URL: redis://redis:6379/0
+            HOME: /tmp
 
     redis:
         image: redis:7-alpine
